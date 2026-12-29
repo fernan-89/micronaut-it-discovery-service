@@ -19,6 +19,7 @@ import com.thinklab.domain.model.DiscoveredItem.DiscoveredItemAuditEntry;
 import com.thinklab.domain.model.DiscoveredItem.DiscoveredItemStatus;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.DiscoveredItemDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.DiscoveredItemDocument.DiscoveredItemPersistenceMapper;
+import com.thinklab.kit.data.ServiceDatabase;
 import org.bson.BsonDocument;
 import org.bson.BsonObjectId;
 import org.bson.codecs.configuration.CodecRegistries;
@@ -74,7 +75,7 @@ class DiscoveredItemMongoRepositoryAdapterTest {
         when(mongoClient.getDatabase("thinklab_discovery_db")).thenReturn(mongoDatabase);
         when(mongoDatabase.getCollection("discovered_items", DiscoveredItemDocument.class)).thenReturn(mongoCollection);
         when(mongoCollection.withCodecRegistry(any())).thenReturn(mongoCollection);
-        adapter = new DiscoveredItemMongoRepositoryAdapter(mongoClient, "mongodb://localhost:27017/thinklab_discovery_db");
+        adapter = new DiscoveredItemMongoRepositoryAdapter(new ServiceDatabase(mongoClient, "mongodb://localhost:27017/thinklab_discovery_db"));
 
         organisationId = UUID.randomUUID();
         itemId = UUID.randomUUID();
