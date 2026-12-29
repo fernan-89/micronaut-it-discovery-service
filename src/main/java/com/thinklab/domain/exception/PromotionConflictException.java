@@ -1,5 +1,7 @@
 package com.thinklab.domain.exception;
 
+import com.thinklab.kit.domain.BusinessException;
+
 /**
  * Domain Exception: relays a 404 or 409 from {@code it-asset-registry-service} during
  * {@code control/promote} — a {@code matchedAssetId} that no longer resolves, or a serial-number

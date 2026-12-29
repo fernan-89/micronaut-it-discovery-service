@@ -1,5 +1,7 @@
 package com.thinklab.domain.exception;
 
+import com.thinklab.kit.domain.BusinessException;
+
 /**
  * Domain Exception: Indicates an illegal lifecycle transition or a business-rule violation on a
  * {@link com.thinklab.domain.model.DiscoveredItem} (for example, promoting an item that has not been
