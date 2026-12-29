@@ -1,5 +1,7 @@
 package com.thinklab.domain.exception;
 
+import com.thinklab.kit.domain.BusinessException;
+
 /**
  * Domain Exception: Thrown on the rare concurrent-create race for the same
  * {@code (organisationId, source, externalKey)} — the ordinary re-ingestion path updates the existing
