@@ -1,14 +1,8 @@
 package com.thinklab.infrastructure.adapter.out.persistence.repository;
 
-import com.mongodb.ConnectionString;
-import com.mongodb.ErrorCategory;
-import com.mongodb.MongoClientSettings;
-import com.mongodb.MongoWriteException;
 import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.Updates;
-import com.mongodb.reactivestreams.client.MongoClient;
 import com.mongodb.reactivestreams.client.MongoCollection;
-import io.micronaut.context.annotation.Property;
 import com.thinklab.domain.exception.DiscoveredItemNotFoundException;
 import com.thinklab.domain.exception.DuplicateDiscoveredItemException;
 import com.thinklab.domain.exception.InvalidDiscoveredItemStatusException;
@@ -20,14 +14,16 @@ import com.thinklab.domain.repository.DiscoveredItemRepository;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.DiscoveredItemDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.DiscoveredItemDocument.DiscoveredItemPersistenceMapper;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.DiscoveredItemDocument.AuditEntryDocument;
+import com.thinklab.kit.data.ListOrder;
+import com.thinklab.kit.data.MongoFailures;
+import com.thinklab.kit.data.MongoPages;
+import com.thinklab.kit.data.ServiceDatabase;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
 import jakarta.inject.Singleton;
-import org.bson.codecs.configuration.CodecRegistries;
-import org.bson.codecs.configuration.CodecRegistry;
-import org.bson.codecs.pojo.PojoCodecProvider;
 import org.bson.conversions.Bson;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.Instant;
@@ -35,7 +31,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -48,41 +43,20 @@ import java.util.UUID;
 public class DiscoveredItemMongoRepositoryAdapter implements DiscoveredItemRepository {
 
     private static final Logger log = LoggerFactory.getLogger(DiscoveredItemMongoRepositoryAdapter.class);
-    /** Used only when {@code mongodb.uri} names no database. */
-    static final String DEFAULT_DATABASE = "thinklab_discovery_db";
     static final String COLLECTION_NAME = "discovered_items";
+    static final ListOrder<DiscoveredItemDocument> NEWEST_FIRST = ListOrder.descending("createdAt", DiscoveredItemDocument::getCreatedAt, DiscoveredItemDocument::getId);
     private static final String FIELD_ID = "_id";
     private static final String FIELD_UPDATED_AT = "updatedAt";
     private static final String FIELD_AUDIT_TRAIL = "auditTrail";
 
-    /**
-     * The MongoDB driver's default codec registry has no codec for arbitrary POJOs such as
-     * {@link DiscoveredItemDocument}. Without a {@link PojoCodecProvider} every read/write fails with
-     * {@code CodecConfigurationException} (lesson learned from the Party Reference Data Directory rollout).
-     */
-    private static final CodecRegistry POJO_CODEC_REGISTRY = CodecRegistries.fromRegistries(
-            MongoClientSettings.getDefaultCodecRegistry(),
-            CodecRegistries.fromProviders(PojoCodecProvider.builder().automatic(true).build())
-    );
+    private final ServiceDatabase database;
 
-    private final MongoClient mongoClient;
-
-    private final String database;
-
-    /**
-     * The database comes from {@code mongodb.uri}, the same property the MongoDB client and the kit's
-     * warm-up use.
-     */
-    public DiscoveredItemMongoRepositoryAdapter(MongoClient mongoClient, @Property(name = "mongodb.uri") String mongoUri) {
-        this.mongoClient = mongoClient;
-        String configured = new ConnectionString(Objects.requireNonNull(mongoUri, "mongodb.uri cannot be null.")).getDatabase();
-        this.database = configured != null ? configured : DEFAULT_DATABASE;
+    public DiscoveredItemMongoRepositoryAdapter(ServiceDatabase database) {
+        this.database = database;
     }
 
     private MongoCollection<DiscoveredItemDocument> getCollection() {
-        return mongoClient.getDatabase(database)
-                .getCollection(COLLECTION_NAME, DiscoveredItemDocument.class)
-                .withCodecRegistry(POJO_CODEC_REGISTRY);
+        return database.collection(COLLECTION_NAME, DiscoveredItemDocument.class);
     }
 
     @Override
@@ -94,20 +68,9 @@ public class DiscoveredItemMongoRepositoryAdapter implements DiscoveredItemRepos
         return Mono.from(getCollection().insertOne(document))
                 .doOnSuccess(result -> log.debug("[PERSISTENCE] Aggregate successfully created in MongoDB"))
                 .map(result -> item)
-                .onErrorMap(DiscoveredItemMongoRepositoryAdapter::isDuplicateIngestKey, e -> new DuplicateDiscoveredItemException(String.format(
+                .onErrorMap(e -> MongoFailures.isDuplicateKey(e, DiscoveredItemIndexes.INGEST_KEY), e -> new DuplicateDiscoveredItemException(String.format(
                         "A DiscoveredItem already exists for organisation [%s], source [%s] and externalKey [%s].",
                         item.getOrganisationId(), item.getSource(), item.getExternalKey())));
-    }
-
-    /**
-     * The losing insert of two concurrent ingestions of the same {@code (organisationId, source,
-     * externalKey)}: the use case's lookup found nothing for both, and the unique index
-     * ({@link DiscoveredItemIndexInitializer}) rejected the second.
-     */
-    private static boolean isDuplicateIngestKey(Throwable error) {
-        return error instanceof MongoWriteException write
-                && write.getError().getCategory() == ErrorCategory.DUPLICATE_KEY
-                && write.getError().getMessage().contains(DiscoveredItemIndexInitializer.INGEST_KEY_INDEX);
     }
 
     @Override
@@ -133,8 +96,8 @@ public class DiscoveredItemMongoRepositoryAdapter implements DiscoveredItemRepos
     }
 
     @Override
-    public Flux<DiscoveredItem> findAllByOrganisationId(UUID organisationId, DiscoveredItemStatus status, String source,
-                                                         AssetCategory suggestedCategory) {
+    public Mono<Page<DiscoveredItem>> findAllByOrganisationId(UUID organisationId, DiscoveredItemStatus status, String source,
+                                                         AssetCategory suggestedCategory, PageRequest part) {
         log.debug("[PERSISTENCE] Fetching DiscoveredItems for organisation {} status {} source {} category {}",
                 organisationId, status, source, suggestedCategory);
 
@@ -150,8 +113,7 @@ public class DiscoveredItemMongoRepositoryAdapter implements DiscoveredItemRepos
             filters.add(Filters.eq("suggestedCategory", suggestedCategory.name()));
         }
 
-        return Flux.from(getCollection().find(Filters.and(filters)))
-                .map(DiscoveredItemPersistenceMapper::toDomain);
+        return MongoPages.read(getCollection(), Filters.and(filters), NEWEST_FIRST, part, FIELD_AUDIT_TRAIL).map(page -> page.map(DiscoveredItemPersistenceMapper::toDomain));
     }
 
     @Override

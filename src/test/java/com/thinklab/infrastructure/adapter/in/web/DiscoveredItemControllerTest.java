@@ -17,6 +17,10 @@ import com.thinklab.domain.exception.DiscoveredItemNotFoundException;
 import com.thinklab.domain.exception.InvalidDiscoveredItemStatusException;
 import com.thinklab.domain.model.DiscoveredItem.AssetCategory;
 import com.thinklab.domain.model.DiscoveredItem.DiscoveredItemStatus;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -25,7 +29,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
@@ -143,13 +146,13 @@ class DiscoveredItemControllerTest {
     @Test
     @DisplayName("retrieveAll should scope by tenant and forward status/source/category filters")
     void retrieveAll() {
-        when(retrieveDiscoveredItemsUseCase.execute(organisationId, DiscoveredItemStatus.DISCOVERED, "manual", AssetCategory.SERVER))
-                .thenReturn(Flux.just(sample));
-        when(retrieveDiscoveredItemsUseCase.execute(organisationId, null, null, null)).thenReturn(Flux.just(sample, sample));
+        when(retrieveDiscoveredItemsUseCase.execute(organisationId, DiscoveredItemStatus.DISCOVERED, "manual", AssetCategory.SERVER, PageRequest.first()))
+                .thenReturn(Mono.just(new Page<>(List.of(sample), null)));
+        when(retrieveDiscoveredItemsUseCase.execute(organisationId, null, null, null, PageRequest.first())).thenReturn(Mono.just(new Page<>(List.of(sample, sample), null)));
 
-        StepVerifier.create(controller.retrieveAll(organisationId.toString(), DiscoveredItemStatus.DISCOVERED, "manual", AssetCategory.SERVER))
+        StepVerifier.create(controller.retrieveAll(HttpRequest.GET("/"), organisationId.toString(), DiscoveredItemStatus.DISCOVERED, "manual", AssetCategory.SERVER, null, null).map(HttpResponse::body))
                 .expectNext(List.of(sample)).verifyComplete();
-        StepVerifier.create(controller.retrieveAll(organisationId.toString(), null, null, null))
+        StepVerifier.create(controller.retrieveAll(HttpRequest.GET("/"), organisationId.toString(), null, null, null, null, null).map(HttpResponse::body))
                 .assertNext(list -> assertEquals(2, list.size())).verifyComplete();
     }
 

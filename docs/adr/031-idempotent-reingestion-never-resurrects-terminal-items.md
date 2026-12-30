@@ -15,7 +15,7 @@ idempotent on a stable key.
 
 ## Decision
 1. **Idempotency key: `(organisationId, source, externalKey)`**, enforced by a unique index
-   (`DiscoveredItemIndexInitializer`) — the same check-then-insert-is-not-atomic lesson already applied
+   (`DiscoveredItemIndexes`) — the same check-then-insert-is-not-atomic lesson already applied
    platform-wide for `it-asset-registry`'s `(organisationId, serialNumber)`. `externalKey` is the
    collector's own fingerprint for the physical/logical item (a MAC address, a hash of hostname+serial,
    whatever that source can reliably reproduce); `source` disambiguates multiple collectors reporting

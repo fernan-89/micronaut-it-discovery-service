@@ -74,7 +74,7 @@ it updates that existing Asset instead.
 |---|---|
 | initiate | `POST /it-discovery/v1/initiate` |
 | retrieve (single) | `GET /it-discovery/v1/{id}/retrieve` |
-| retrieve (collection, filters `status`, `source`, `category`) | `GET /it-discovery/v1/retrieve` |
+| retrieve (collection, filters `status`, `source`, `category`) | `GET /it-discovery/v1/retrieve`: comes in parts, newest first, 100 at a time and at most 500 with `limit`, the address of the next one in the `Link` header (kit ADR-018) |
 | review/claim | `PUT /it-discovery/v1/{id}/review/claim` |
 | review/update | `PUT /it-discovery/v1/{id}/review/update` |
 | control/ignore | `PUT /it-discovery/v1/{id}/control/ignore` |

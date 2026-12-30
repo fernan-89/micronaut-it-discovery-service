@@ -19,6 +19,9 @@ import com.thinklab.domain.model.DiscoveredItem.DiscoveredItemAuditEntry;
 import com.thinklab.domain.model.DiscoveredItem.DiscoveredItemStatus;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.DiscoveredItemDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.DiscoveredItemDocument.DiscoveredItemPersistenceMapper;
+import com.thinklab.kit.data.ServiceDatabase;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
 import org.bson.BsonDocument;
 import org.bson.BsonObjectId;
 import org.bson.codecs.configuration.CodecRegistries;
@@ -43,6 +46,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Answers.RETURNS_SELF;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -74,7 +78,7 @@ class DiscoveredItemMongoRepositoryAdapterTest {
         when(mongoClient.getDatabase("thinklab_discovery_db")).thenReturn(mongoDatabase);
         when(mongoDatabase.getCollection("discovered_items", DiscoveredItemDocument.class)).thenReturn(mongoCollection);
         when(mongoCollection.withCodecRegistry(any())).thenReturn(mongoCollection);
-        adapter = new DiscoveredItemMongoRepositoryAdapter(mongoClient, "mongodb://localhost:27017/thinklab_discovery_db");
+        adapter = new DiscoveredItemMongoRepositoryAdapter(new ServiceDatabase(mongoClient, "mongodb://localhost:27017/thinklab_discovery_db"));
 
         organisationId = UUID.randomUUID();
         itemId = UUID.randomUUID();
@@ -142,7 +146,7 @@ class DiscoveredItemMongoRepositoryAdapterTest {
     @Test
     @DisplayName("findById should map the document back to the aggregate")
     void findByIdSuccess() {
-        FindPublisher<DiscoveredItemDocument> publisher = mock(FindPublisher.class);
+        FindPublisher<DiscoveredItemDocument> publisher = mock(FindPublisher.class, RETURNS_SELF);
         when(mongoCollection.find(any(Bson.class))).thenReturn(publisher);
         when(publisher.first()).thenReturn(Mono.just(DiscoveredItemPersistenceMapper.toDocument(item)));
 
@@ -156,7 +160,7 @@ class DiscoveredItemMongoRepositoryAdapterTest {
     @Test
     @DisplayName("findById should complete empty when the item does not exist")
     void findByIdEmpty() {
-        FindPublisher<DiscoveredItemDocument> publisher = mock(FindPublisher.class);
+        FindPublisher<DiscoveredItemDocument> publisher = mock(FindPublisher.class, RETURNS_SELF);
         when(mongoCollection.find(any(Bson.class))).thenReturn(publisher);
         when(publisher.first()).thenReturn(Mono.empty());
 
@@ -166,7 +170,7 @@ class DiscoveredItemMongoRepositoryAdapterTest {
     @Test
     @DisplayName("findByOrganisationIdAndSourceAndExternalKey should filter on all three fields")
     void findByIngestKeySuccess() {
-        FindPublisher<DiscoveredItemDocument> publisher = mock(FindPublisher.class);
+        FindPublisher<DiscoveredItemDocument> publisher = mock(FindPublisher.class, RETURNS_SELF);
         when(mongoCollection.find(any(Bson.class))).thenReturn(publisher);
         when(publisher.first()).thenReturn(Mono.just(DiscoveredItemPersistenceMapper.toDocument(item)));
 
@@ -185,7 +189,7 @@ class DiscoveredItemMongoRepositoryAdapterTest {
     @Test
     @DisplayName("findByOrganisationIdAndSourceAndExternalKey should complete empty when never seen before")
     void findByIngestKeyEmpty() {
-        FindPublisher<DiscoveredItemDocument> publisher = mock(FindPublisher.class);
+        FindPublisher<DiscoveredItemDocument> publisher = mock(FindPublisher.class, RETURNS_SELF);
         when(mongoCollection.find(any(Bson.class))).thenReturn(publisher);
         when(publisher.first()).thenReturn(Mono.empty());
 
@@ -195,7 +199,7 @@ class DiscoveredItemMongoRepositoryAdapterTest {
     @Test
     @DisplayName("findAllByOrganisationId should always filter by tenant and add status/source/category when given")
     void findAllFilters() {
-        FindPublisher<DiscoveredItemDocument> publisher = mock(FindPublisher.class);
+        FindPublisher<DiscoveredItemDocument> publisher = mock(FindPublisher.class, RETURNS_SELF);
         when(mongoCollection.find(any(Bson.class))).thenReturn(publisher);
         doAnswer(invocation -> {
             org.reactivestreams.Subscriber<DiscoveredItemDocument> subscriber = invocation.getArgument(0);
@@ -203,7 +207,7 @@ class DiscoveredItemMongoRepositoryAdapterTest {
             return null;
         }).when(publisher).subscribe(any());
 
-        StepVerifier.create(adapter.findAllByOrganisationId(organisationId, DiscoveredItemStatus.DISCOVERED, "manual", AssetCategory.LAPTOP))
+        StepVerifier.create(adapter.findAllByOrganisationId(organisationId, DiscoveredItemStatus.DISCOVERED, "manual", AssetCategory.LAPTOP, PageRequest.first()).flatMapIterable(Page::items))
                 .expectNextCount(1)
                 .verifyComplete();
 
@@ -219,7 +223,7 @@ class DiscoveredItemMongoRepositoryAdapterTest {
     @Test
     @DisplayName("findAllByOrganisationId without optional filters should only constrain the tenant")
     void findAllTenantOnly() {
-        FindPublisher<DiscoveredItemDocument> publisher = mock(FindPublisher.class);
+        FindPublisher<DiscoveredItemDocument> publisher = mock(FindPublisher.class, RETURNS_SELF);
         when(mongoCollection.find(any(Bson.class))).thenReturn(publisher);
         doAnswer(invocation -> {
             org.reactivestreams.Subscriber<DiscoveredItemDocument> subscriber = invocation.getArgument(0);
@@ -227,7 +231,7 @@ class DiscoveredItemMongoRepositoryAdapterTest {
             return null;
         }).when(publisher).subscribe(any());
 
-        StepVerifier.create(adapter.findAllByOrganisationId(organisationId, null, null, null)).verifyComplete();
+        StepVerifier.create(adapter.findAllByOrganisationId(organisationId, null, null, null, PageRequest.first()).flatMapIterable(Page::items)).verifyComplete();
 
         ArgumentCaptor<Bson> captor = ArgumentCaptor.forClass(Bson.class);
         verify(mongoCollection).find(captor.capture());
