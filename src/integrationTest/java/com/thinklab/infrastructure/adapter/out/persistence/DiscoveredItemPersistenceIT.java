@@ -1,5 +1,9 @@
 package com.thinklab.infrastructure.adapter.out.persistence;
 
+import java.util.stream.Stream;
+import java.time.Duration;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
 import com.thinklab.kit.test.Containers;
 import com.mongodb.reactivestreams.client.MongoClient;
 import com.thinklab.domain.exception.DiscoveredItemNotFoundException;
@@ -179,13 +183,13 @@ class DiscoveredItemPersistenceIT implements TestPropertyProvider {
         repository.updateReview(server.getId(), DiscoveredItemStatus.DISCOVERED, AssetCategory.SERVER, null, entry).block();
 
         assertEquals(Set.of(laptop.getId(), server.getId()),
-                ids(repository.findAllByOrganisationId(organisation, null, null, null).collectList().block()));
+                ids(repository.findAllByOrganisationId(organisation, null, null, null, PageRequest.first()).flatMapIterable(Page::items).collectList().block()));
         assertEquals(Set.of(laptop.getId()),
-                ids(repository.findAllByOrganisationId(organisation, null, "manual", null).collectList().block()));
+                ids(repository.findAllByOrganisationId(organisation, null, "manual", null, PageRequest.first()).flatMapIterable(Page::items).collectList().block()));
         assertEquals(Set.of(server.getId()),
-                ids(repository.findAllByOrganisationId(organisation, null, null, AssetCategory.SERVER).collectList().block()));
+                ids(repository.findAllByOrganisationId(organisation, null, null, AssetCategory.SERVER, PageRequest.first()).flatMapIterable(Page::items).collectList().block()));
         assertEquals(Set.of(laptop.getId(), server.getId()),
-                ids(repository.findAllByOrganisationId(organisation, DiscoveredItemStatus.DISCOVERED, null, null).collectList().block()));
+                ids(repository.findAllByOrganisationId(organisation, DiscoveredItemStatus.DISCOVERED, null, null, PageRequest.first()).flatMapIterable(Page::items).collectList().block()));
     }
 
     @Test
@@ -230,5 +234,21 @@ class DiscoveredItemPersistenceIT implements TestPropertyProvider {
         assertEquals(DiscoveredItemStatus.UNDER_REVIEW, repository.findById(created.getId(), created.getOrganisationId()).block().getStatus());
         assertThrows(com.thinklab.domain.exception.InvalidDiscoveredItemStatusException.class,
                 () -> repository.reservePromotion(created.getId(), DiscoveredItemStatus.UNDER_REVIEW, Instant.parse("2020-01-01T00:00:00Z"), entry).block());
+    }
+
+    @Test
+    @DisplayName("the list comes in parts, newest first: what is created in between repeats nothing and leaves nothing out")
+    void discoveredItemsInParts() {
+        UUID organisation = UUID.randomUUID();
+        List<UUID> stored = Flux.range(0, 5).delayElements(Duration.ofMillis(5)).concatMap(i -> repository.create(newItem(organisation, "manual", UUID.randomUUID().toString()))).map(DiscoveredItem::getId).collectList().block();
+
+        Page<DiscoveredItem> first = repository.findAllByOrganisationId(organisation, null, null, null, PageRequest.of(2, null)).block();
+        repository.create(newItem(organisation, "manual", UUID.randomUUID().toString())).block();
+        Page<DiscoveredItem> second = repository.findAllByOrganisationId(organisation, null, null, null, PageRequest.of(2, first.next())).block();
+        Page<DiscoveredItem> last = repository.findAllByOrganisationId(organisation, null, null, null, PageRequest.of(2, second.next())).block();
+
+        List<UUID> read = Stream.of(first, second, last).flatMap(part -> part.items().stream()).map(DiscoveredItem::getId).toList();
+        assertEquals(stored.reversed(), read);
+        assertNull(last.next());
     }
 }

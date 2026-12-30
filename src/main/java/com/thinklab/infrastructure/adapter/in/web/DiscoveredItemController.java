@@ -15,7 +15,10 @@ import com.thinklab.application.usecase.RetrieveDiscoveredItemsUseCase;
 import com.thinklab.application.usecase.ReviewUpdateDiscoveredItemUseCase;
 import com.thinklab.domain.model.DiscoveredItem.AssetCategory;
 import com.thinklab.domain.model.DiscoveredItem.DiscoveredItemStatus;
+import com.thinklab.kit.page.PageRequest;
+import com.thinklab.kit.web.PageResponse;
 import io.micronaut.core.annotation.Nullable;
+import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.annotation.Body;
 import io.micronaut.http.annotation.Controller;
@@ -111,18 +114,24 @@ public class DiscoveredItemController {
         return retrieveDiscoveredItemUseCase.execute(id, UUID.fromString(tenantId)).map(HttpResponse::ok);
     }
 
-    /** Behavior Qualifier: {@code retrieve} (collection). Lists DiscoveredItems scoped to a tenant. */
+    /**
+     * Behavior Qualifier: {@code retrieve} (collection). Lists DiscoveredItems scoped to a tenant. Newest first, {@code limit} at a time (100,
+     * at most 500), with the next part in the {@code Link} header (kit ADR-018).
+     */
     @Get("/retrieve")
-    public Mono<List<DiscoveredItemResponse>> retrieveAll(
+    public Mono<HttpResponse<List<DiscoveredItemResponse>>> retrieveAll(
+            HttpRequest<?> request,
             @Header(TENANT_HEADER) @NotBlank String tenantId,
             @QueryValue @Nullable DiscoveredItemStatus status,
             @QueryValue @Nullable String source,
-            @QueryValue @Nullable AssetCategory category
+            @QueryValue @Nullable AssetCategory category,
+            @QueryValue @Nullable Integer limit,
+            @QueryValue @Nullable String cursor
     ) {
         log.info("[ACTION: RETRIEVE_DISCOVERED_ITEMS] Received request to list items for organisation: {} status: {} source: {} category: {}",
                 tenantId, status, source, category);
 
-        return Mono.defer(() -> retrieveDiscoveredItemsUseCase.execute(UUID.fromString(tenantId), status, source, category).collectList());
+        return Mono.defer(() -> retrieveDiscoveredItemsUseCase.execute(UUID.fromString(tenantId), status, source, category, PageRequest.of(limit, cursor))).map(page -> PageResponse.of(request, page));
     }
 
     /** Behavior Qualifier: {@code review/claim}. Claims a DISCOVERED item for review. */

@@ -4,7 +4,8 @@ import com.thinklab.domain.model.DiscoveredItem;
 import com.thinklab.domain.model.DiscoveredItem.AssetCategory;
 import com.thinklab.domain.model.DiscoveredItem.DiscoveredItemAuditEntry;
 import com.thinklab.domain.model.DiscoveredItem.DiscoveredItemStatus;
-import reactor.core.publisher.Flux;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
 import reactor.core.publisher.Mono;
 
 import java.time.Instant;
@@ -34,14 +35,15 @@ public interface DiscoveredItemRepository {
 
     /**
      * Tenant-scoped listing of DiscoveredItems belonging to a given Organisation.
+     * One part of the list, newest first, without the audit trail of each.
      *
      * @param organisationId    the tenant boundary
      * @param status            optional status filter ({@code null} = any)
      * @param source            optional source filter ({@code null} = any)
      * @param suggestedCategory optional category filter ({@code null} = any)
      */
-    Flux<DiscoveredItem> findAllByOrganisationId(UUID organisationId, DiscoveredItemStatus status, String source,
-                                                  AssetCategory suggestedCategory);
+    Mono<Page<DiscoveredItem>> findAllByOrganisationId(UUID organisationId, DiscoveredItemStatus status, String source,
+                                                  AssetCategory suggestedCategory, PageRequest part);
 
     Mono<Void> updateReseen(UUID id, Map<String, String> rawAttributes, Instant lastSeenAt, DiscoveredItemAuditEntry auditEntry);
 

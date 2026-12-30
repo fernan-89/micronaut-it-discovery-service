@@ -23,7 +23,7 @@ class DeclaredIndexesTest {
         DiscoveredItemIndexes declared = new DiscoveredItemIndexes();
 
         assertEquals(DiscoveredItemMongoRepositoryAdapter.COLLECTION_NAME, declared.collection());
-        assertEquals(List.of("organisationId_1_source_1_externalKey_1"), names(declared, index -> true));
+        assertEquals(List.of("organisationId_1_source_1_externalKey_1", "organisationId_1_createdAt_-1__id_-1"), names(declared, index -> true));
         assertEquals(List.of("organisationId_1_source_1_externalKey_1"), names(declared, index -> index.getOptions().isUnique()));
     }
 }

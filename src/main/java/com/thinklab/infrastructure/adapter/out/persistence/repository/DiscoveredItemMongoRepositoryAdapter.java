@@ -14,13 +14,16 @@ import com.thinklab.domain.repository.DiscoveredItemRepository;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.DiscoveredItemDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.DiscoveredItemDocument.DiscoveredItemPersistenceMapper;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.DiscoveredItemDocument.AuditEntryDocument;
+import com.thinklab.kit.data.ListOrder;
 import com.thinklab.kit.data.MongoFailures;
+import com.thinklab.kit.data.MongoPages;
 import com.thinklab.kit.data.ServiceDatabase;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
 import jakarta.inject.Singleton;
 import org.bson.conversions.Bson;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.Instant;
@@ -41,6 +44,7 @@ public class DiscoveredItemMongoRepositoryAdapter implements DiscoveredItemRepos
 
     private static final Logger log = LoggerFactory.getLogger(DiscoveredItemMongoRepositoryAdapter.class);
     static final String COLLECTION_NAME = "discovered_items";
+    static final ListOrder<DiscoveredItemDocument> NEWEST_FIRST = ListOrder.descending("createdAt", DiscoveredItemDocument::getCreatedAt, DiscoveredItemDocument::getId);
     private static final String FIELD_ID = "_id";
     private static final String FIELD_UPDATED_AT = "updatedAt";
     private static final String FIELD_AUDIT_TRAIL = "auditTrail";
@@ -92,8 +96,8 @@ public class DiscoveredItemMongoRepositoryAdapter implements DiscoveredItemRepos
     }
 
     @Override
-    public Flux<DiscoveredItem> findAllByOrganisationId(UUID organisationId, DiscoveredItemStatus status, String source,
-                                                         AssetCategory suggestedCategory) {
+    public Mono<Page<DiscoveredItem>> findAllByOrganisationId(UUID organisationId, DiscoveredItemStatus status, String source,
+                                                         AssetCategory suggestedCategory, PageRequest part) {
         log.debug("[PERSISTENCE] Fetching DiscoveredItems for organisation {} status {} source {} category {}",
                 organisationId, status, source, suggestedCategory);
 
@@ -109,8 +113,7 @@ public class DiscoveredItemMongoRepositoryAdapter implements DiscoveredItemRepos
             filters.add(Filters.eq("suggestedCategory", suggestedCategory.name()));
         }
 
-        return Flux.from(getCollection().find(Filters.and(filters)))
-                .map(DiscoveredItemPersistenceMapper::toDomain);
+        return MongoPages.read(getCollection(), Filters.and(filters), NEWEST_FIRST, part, FIELD_AUDIT_TRAIL).map(page -> page.map(DiscoveredItemPersistenceMapper::toDomain));
     }
 
     @Override

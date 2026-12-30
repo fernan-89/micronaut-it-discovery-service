@@ -25,6 +25,7 @@ public class DiscoveredItemIndexes implements DeclaredIndexes {
     @Override
     public List<IndexModel> indexes() {
         return List.of(
-                new IndexModel(Indexes.ascending("organisationId", "source", "externalKey"), new IndexOptions().name(INGEST_KEY).unique(true)));
+                new IndexModel(Indexes.ascending("organisationId", "source", "externalKey"), new IndexOptions().name(INGEST_KEY).unique(true)),
+                DiscoveredItemMongoRepositoryAdapter.NEWEST_FIRST.index("organisationId"));
     }
 }

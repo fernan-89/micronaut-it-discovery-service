@@ -11,16 +11,18 @@ import com.thinklab.domain.model.DiscoveredItem.DiscoveredItemStatus;
 import com.thinklab.domain.port.AssetRegistryServicePort;
 import com.thinklab.domain.repository.DiscoveredItemRepository;
 import com.thinklab.kit.domain.HashServicePort;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -145,15 +147,15 @@ class DiscoveredItemUseCaseTest {
     @Test
     @DisplayName("Retrieve collection: should forward tenant, status, source and category filters")
     void retrieveCollection() {
-        when(discoveredItemRepository.findAllByOrganisationId(organisationId, DiscoveredItemStatus.DISCOVERED, "manual", AssetCategory.LAPTOP))
-                .thenReturn(Flux.just(item));
-        when(discoveredItemRepository.findAllByOrganisationId(organisationId, null, null, null)).thenReturn(Flux.empty());
+        when(discoveredItemRepository.findAllByOrganisationId(organisationId, DiscoveredItemStatus.DISCOVERED, "manual", AssetCategory.LAPTOP, PageRequest.first()))
+                .thenReturn(Mono.just(new Page<>(List.of(item), null)));
+        when(discoveredItemRepository.findAllByOrganisationId(organisationId, null, null, null, PageRequest.first())).thenReturn(Mono.just(new Page<>(List.of(), null)));
         RetrieveDiscoveredItemsUseCase useCase = new RetrieveDiscoveredItemsUseCase(discoveredItemRepository);
 
-        StepVerifier.create(useCase.execute(organisationId, DiscoveredItemStatus.DISCOVERED, "manual", AssetCategory.LAPTOP))
+        StepVerifier.create(useCase.execute(organisationId, DiscoveredItemStatus.DISCOVERED, "manual", AssetCategory.LAPTOP, PageRequest.first()).flatMapIterable(Page::items))
                 .expectNextCount(1)
                 .verifyComplete();
-        StepVerifier.create(useCase.execute(organisationId, null, null, null))
+        StepVerifier.create(useCase.execute(organisationId, null, null, null, PageRequest.first()).flatMapIterable(Page::items))
                 .verifyComplete();
     }
 
